@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Download videos from Telegram groups and channels your own account has joined.
 
-Run without arguments for the interactive menu, or see --help.
+Command line version: run without arguments for the menu, or see --help.
+app.py is the version with a graphical interface and reuses this module.
 """
 from __future__ import annotations
 
@@ -139,12 +140,12 @@ class Progress:
         print(f"\r{line:<95}", end="", flush=True)
 
 
-async def fetch_file(client, msg, part: Path, label: str) -> None:
+async def fetch_file(client, msg, part: Path, on_progress=None) -> None:
     """Download msg into part, continuing from whatever is already there."""
     size = msg.file.size
     have = part.stat().st_size if part.exists() else 0
     have = 0 if have > size else have if have == size else have - have % CHUNK
-    progress = Progress(label, size, have)
+    progress = Progress("", size, have)
     with open(part, "r+b" if part.exists() else "wb") as out:
         out.truncate(have)
         out.seek(have)
@@ -155,12 +156,14 @@ async def fetch_file(client, msg, part: Path, label: str) -> None:
                 out.write(data)
                 have += len(data)
                 progress.show(have)
+                if on_progress:
+                    on_progress(have)
     print()
     if have != size:
         raise ConnectionError(f"ទទួលបាន {have} byte ក្នុងចំណោម {size}")
 
 
-async def download(client, chat, msg, folder: Path, label: str) -> str:
+async def download(client, chat, msg, folder: Path, label: str, on_progress=None) -> str:
     """Download one video. Returns 'done' or 'skipped'; raises on failure."""
     if is_protected(chat, msg):
         raise UserError("Admin បានបិទការ Save content លើវីដេអូនេះ")
@@ -183,7 +186,7 @@ async def download(client, chat, msg, folder: Path, label: str) -> str:
                 if fresh.document.id != msg.document.id:
                     raise UserError("វីដេអូត្រូវបានប្តូរ។ ផ្ទុកបញ្ជីម្តងទៀត")
                 msg = fresh
-            await fetch_file(client, msg, part, "")
+            await fetch_file(client, msg, part, on_progress)
             os.replace(part, path)
             return "done"
         except errors.FloodWaitError as err:
@@ -229,23 +232,51 @@ async def download_many(client, chat, videos, out: Path) -> bool:
 
 # ---------- Telegram ----------
 
-def load_credentials() -> tuple[int, str]:
-    api_id, api_hash = os.environ.get("TG_API_ID"), os.environ.get("TG_API_HASH")
-    path = CONFIG_DIR / "config.json"
-    if not (api_id and api_hash) and path.exists():
-        saved = json.loads(path.read_text())
-        api_id, api_hash = saved["api_id"], saved["api_hash"]
-    if api_id and api_hash:
-        return int(api_id), api_hash
+def read_config() -> dict:
+    try:
+        return json.loads((CONFIG_DIR / "config.json").read_text(encoding="utf-8"))
+    except (FileNotFoundError, ValueError):
+        return {}
 
-    print("លើកដំបូង៖ យក api_id និង api_hash ពី https://my.telegram.org -> API development tools")
-    api_id = input("api_id: ").strip()
-    api_hash = getpass.getpass("api_hash (មិនបង្ហាញពេលវាយ): ").strip()
+
+def write_private(path: Path, data: dict) -> None:
+    """Write JSON that only this user can read."""
+    CONFIG_DIR.mkdir(mode=0o700, exist_ok=True)
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as file:
+        json.dump(data, file)
+
+
+def update_config(**values) -> None:
+    """Merge values into the config; None removes a key."""
+    merged = {**read_config(), **values}
+    write_private(CONFIG_DIR / "config.json", {k: v for k, v in merged.items() if v is not None})
+
+
+def saved_credentials() -> tuple[int, str] | None:
+    config = read_config()
+    api_id = os.environ.get("TG_API_ID") or config.get("api_id")
+    api_hash = os.environ.get("TG_API_HASH") or config.get("api_hash")
+    return (int(api_id), api_hash) if api_id and api_hash else None
+
+
+def save_credentials(api_id: str, api_hash: str) -> tuple[int, str]:
+    api_id, api_hash = api_id.strip(), api_hash.strip()
     if not api_id.isdigit() or not re.fullmatch(r"[0-9a-fA-F]{32}", api_hash):
         raise UserError("api_id ត្រូវជាលេខ ហើយ api_hash ត្រូវមាន 32 តួ")
-    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as file:
-        json.dump({"api_id": int(api_id), "api_hash": api_hash}, file)
+    update_config(api_id=int(api_id), api_hash=api_hash)
     return int(api_id), api_hash
+
+
+def forget_credentials() -> None:
+    update_config(api_id=None, api_hash=None)
+
+
+def load_credentials() -> tuple[int, str]:
+    if saved := saved_credentials():
+        return saved
+
+    print("លើកដំបូង៖ យក api_id និង api_hash ពី https://my.telegram.org -> API development tools")
+    return save_credentials(input("api_id: "), getpass.getpass("api_hash (មិនបង្ហាញពេលវាយ): "))
 
 
 async def list_chats(client) -> list:
@@ -253,7 +284,7 @@ async def list_chats(client) -> list:
             if (d.is_group or d.is_channel) and not getattr(d.entity, "migrated_to", None)]
 
 
-async def list_videos(client, chat) -> list:
+async def list_videos(client, chat, on_found=None) -> list:
     """All videos in the chat, oldest first, including ones sent as files."""
     if is_protected(chat):
         raise UserError("Admin នៃ Group នេះបានបិទការ Save content។ Tool នេះមិនរំលងការកំណត់នោះទេ")
@@ -263,6 +294,8 @@ async def list_videos(client, chat) -> list:
             if is_video(msg):
                 found[msg.id] = msg
                 print(f"\rកំពុងស្វែងរក... {len(found)} វីដេអូ", end="", flush=True)
+                if on_found:
+                    on_found(len(found))
     print()
     return [found[key] for key in sorted(found)]
 
@@ -282,17 +315,25 @@ def find_chat(chats: list, wanted: str):
     raise UserError(f"មានច្រើនជាងមួយ សូមប្រើលេខ ID៖\n{names}")
 
 
-async def download_link(client, link: str, out: Path) -> bool:
-    chat_ref, msg_id = parse_link(link)
+async def get_chat(client, ref: int | str):
+    """Look up a group or channel by marked id or username."""
     try:
-        chat = await client.get_entity(chat_ref)
+        chat = await client.get_entity(ref)
     except ValueError:
         # A fresh session only knows private chats once dialogs were loaded.
         await client.get_dialogs()
         try:
-            chat = await client.get_entity(chat_ref)
+            chat = await client.get_entity(ref)
         except ValueError:
             raise UserError("រកមិនឃើញ Group។ គណនីរបស់អ្នកត្រូវតែជាសមាជិក") from None
+    if not isinstance(chat, (types.Chat, types.Channel)):
+        raise UserError("នេះមិនមែនជា Group ឬ Channel ទេ")
+    return chat
+
+
+async def download_link(client, link: str, out: Path) -> bool:
+    chat_ref, msg_id = parse_link(link)
+    chat = await get_chat(client, chat_ref)
     msg = await client.get_messages(chat, ids=msg_id)
     if not msg or not is_video(msg):
         raise UserError("Link នេះមិនមែនជាវីដេអូទេ")
@@ -407,7 +448,7 @@ def main() -> int:
         print("\nបានឈប់។ ដំណើរការម្តងទៀត ដើម្បីបន្តពីកន្លែងដដែល។")
         return 130
     except errors.ApiIdInvalidError:
-        (CONFIG_DIR / "config.json").unlink(missing_ok=True)
+        forget_credentials()
         print("\nError: api_id ឬ api_hash ខុស។ ដំណើរការម្តងទៀត ដើម្បីបញ្ចូលថ្មី។", file=sys.stderr)
         return 1
     except (UserError, errors.RPCError, ConnectionError) as err:

@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="km">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ដោនឡូតវីដេអូ Telegram</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --pine: #12362f; --pine-2: #1d4a41; --mist: #e9efec; --paper: #ffffff;
+  --ink: #15241f; --soft: #566860; --line: #cfdad5;
+  --saffron: #f5b324; --saffron-wash: #fdeab9; --lotus: #a81f55;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; height: 100vh; color: var(--ink); background: var(--mist);
+  font: 15px/1.7 "Avenir Next", "Khmer Sangam MN", "Noto Sans Khmer", "Leelawadee UI", sans-serif;
+}
+h1, h2, p { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; border-radius: 8px; padding: 6px 14px; }
+button:disabled { cursor: default; opacity: .45; }
+:focus-visible { outline: 3px solid var(--saffron); outline-offset: 2px; }
+.primary { background: var(--pine); color: #fff; font-weight: 600; }
+.primary:hover:enabled { background: var(--pine-2); }
+.outline { box-shadow: inset 0 0 0 1.5px var(--pine); color: var(--pine); font-weight: 600; }
+.outline:hover:enabled { background: var(--mist); }
+.link { padding: 2px 4px; color: var(--pine); text-decoration: underline; text-underline-offset: 4px; }
+input[type=text], input[type=password], input[type=tel] {
+  width: 100%; padding: 9px 12px; border: 1.5px solid var(--line); border-radius: 8px; background: #fff;
+}
+.error { color: var(--lotus); font-weight: 600; }
+
+/* login */
+#login { height: 100%; overflow: auto; display: grid; grid-template-columns: 2fr 3fr; }
+#login aside { background: var(--pine); color: #fff; padding: 12vh 40px 40px; }
+#login aside h1 { font-size: 32px; line-height: 1.6; margin-bottom: 36px; }
+#login ol { list-style: none; margin: 0; padding: 0; }
+#login li { padding: 9px 0 9px 18px; border-left: 4px solid var(--pine-2); color: #b9cdc6; }
+#login li.now { border-color: var(--saffron); color: #fff; font-weight: 600; }
+#login li.past { border-color: #fff; }
+#login main { padding: 12vh 40px 40px; }
+#login form { max-width: 440px; display: grid; gap: 18px; }
+#login h2 { font-size: 23px; line-height: 1.6; }
+#login label { display: grid; gap: 5px; font-weight: 600; }
+#login form p { color: var(--soft); }
+#login form p.error { color: var(--lotus); }
+#login .row { display: flex; gap: 12px; align-items: center; }
+#login .primary { padding: 10px 24px; }
+
+/* main */
+#main { height: 100%; display: grid; grid-template-columns: 300px minmax(0, 1fr); }
+#side { background: var(--pine); color: #fff; display: flex; flex-direction: column; min-height: 0; }
+#find { padding: 20px 16px 12px; display: grid; gap: 8px; }
+#find label { font-weight: 600; }
+#find input { border-color: transparent; color: var(--ink); }
+#find button { background: var(--saffron); color: var(--ink); font-weight: 600; }
+#find .error, #side .note { color: #ffd2e1; }
+#groups { flex: 1; overflow: auto; padding: 0 8px; }
+#groups button { display: block; width: 100%; text-align: left; padding: 8px 10px; overflow-wrap: anywhere; }
+#groups button:hover { background: var(--pine-2); }
+#groups button[aria-current=true] { background: #fff; color: var(--pine); font-weight: 600; }
+#groups small { display: block; color: #ffd2e1; font-weight: 400; }
+#groups button[aria-current=true] small { color: var(--lotus); }
+#groups p { padding: 8px 10px; color: #b9cdc6; }
+#who { padding: 12px 18px; display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--pine-2); }
+#who .link { color: #fff; }
+
+#work { display: flex; flex-direction: column; min-height: 0; background: var(--paper); }
+#head { padding: 20px 28px 14px; border-bottom: 1px solid var(--line); }
+#head h2 { font-size: 23px; line-height: 1.6; overflow-wrap: anywhere; }
+#head > p { color: var(--soft); }
+#tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+#tools label { display: flex; gap: 10px; align-items: center; margin-right: auto; }
+input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--pine); flex: none; }
+#empty { margin: auto; padding: 32px; max-width: 460px; text-align: center; color: var(--soft); font-size: 17px; }
+#list { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; }
+
+/* A row is its own progress bar: saffron fills it as the file arrives. */
+#list li {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 16px; align-items: center;
+  padding: 9px 28px; min-height: 66px; border-bottom: 1px solid var(--mist);
+  background: linear-gradient(var(--saffron-wash), var(--saffron-wash)) no-repeat 0 0 / var(--fill, 0%) 100%;
+  content-visibility: auto; contain-intrinsic-size: auto 66px;
+}
+#list li.active { box-shadow: inset 5px 0 var(--saffron); }
+#list li.focus { box-shadow: inset 5px 0 var(--pine); }
+#list .name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#list .meta { color: var(--soft); font-size: 13.5px; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 0 18px; }
+#list .status { min-width: 118px; text-align: right; }
+
+#foot { padding: 12px 28px; border-top: 1px solid var(--line); background: var(--mist); display: grid; gap: 6px; }
+#foot .row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; }
+#job { font-weight: 600; margin-right: auto; font-variant-numeric: tabular-nums; }
+#out { overflow-wrap: anywhere; margin-right: auto; }
+#folder { display: flex; flex: 1; gap: 8px; }
+
+@media (max-width: 760px) {
+  body { height: auto; }
+  #login, #main { grid-template-columns: minmax(0, 1fr); height: auto; }
+  #login aside, #login main { padding: 28px 20px; }
+  #login aside h1 { margin-bottom: 16px; font-size: 25px; }
+  #groups { max-height: 220px; }
+  #work { min-height: 80vh; }
+  #head, #foot, #list li { padding-left: 16px; padding-right: 16px; }
+  #foot { position: sticky; bottom: 0; }
+}
+</style>
+</head>
+<body>
+
+<div id="login" hidden>
+  <aside>
+    <h1>ដោនឡូតវីដេអូពី Telegram Group</h1>
+    <ol>
+      <li data-step="credentials">បញ្ចូល API</li>
+      <li data-step="phone">លេខទូរស័ព្ទ</li>
+      <li data-step="code">លេខកូដ</li>
+    </ol>
+  </aside>
+  <main>
+    <form data-step="credentials" hidden>
+      <h2>បញ្ចូល API របស់អ្នក</h2>
+      <p>បើក <a href="https://my.telegram.org/apps" target="_blank" rel="noreferrer">my.telegram.org</a> ចូល API development tools រួចចម្លងលេខទាំងពីរមកទីនេះ។ វារក្សាទុកតែក្នុងកុំព្យូទ័រនេះ។</p>
+      <label>api_id <input type="text" name="api_id" inputmode="numeric" autocomplete="off" required></label>
+      <label>api_hash <input type="password" name="api_hash" autocomplete="off" required></label>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">រក្សាទុក API</button></div>
+    </form>
+    <form data-step="phone" hidden>
+      <h2>ចូលគណនី Telegram</h2>
+      <p>Telegram នឹងផ្ញើលេខកូដមកកាន់ App Telegram របស់អ្នក។</p>
+      <label>លេខទូរស័ព្ទ <input type="tel" name="phone" placeholder="+85512345678" autocomplete="tel" required></label>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">ផ្ញើលេខកូដ</button><button type="button" class="link" data-do="change_credentials">ប្តូរ API</button></div>
+    </form>
+    <form data-step="code" hidden>
+      <h2>វាយលេខកូដ</h2>
+      <p>មើលសារពី Telegram ដែលផ្ញើទៅ <b class="phone"></b></p>
+      <label>លេខកូដ <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" required></label>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">ចូលគណនី</button><button type="button" class="link" data-do="change_phone">ប្តូរលេខទូរស័ព្ទ</button></div>
+    </form>
+    <form data-step="password" hidden>
+      <h2>វាយពាក្យសម្ងាត់ 2FA</h2>
+      <p>គណនីនេះបើក Two-Step Verification។</p>
+      <label>ពាក្យសម្ងាត់ <input type="password" name="password" autocomplete="off" required></label>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">ចូលគណនី</button></div>
+    </form>
+    <form data-step="offline" hidden>
+      <h2>ភ្ជាប់ទៅ Telegram មិនបាន</h2>
+      <p>ពិនិត្យអ៊ីនធឺណិត រួចសាកម្តងទៀត។</p>
+      <p class="error" role="alert"></p>
+      <div class="row"><button class="primary">ភ្ជាប់ម្តងទៀត</button><button type="button" class="link" data-do="change_credentials">ប្តូរ API</button></div>
+    </form>
+  </main>
+</div>
+
+<div id="main" hidden>
+  <div id="side">
+    <form id="find">
+      <label for="query">Group</label>
+      <input type="text" id="query" placeholder="បិទភ្ជាប់ Link ឬវាយឈ្មោះ" autocomplete="off">
+      <button>បើក Group</button>
+      <p class="error" role="alert"></p>
+    </form>
+    <nav id="groups" aria-label="Group របស់អ្នក"></nav>
+    <div id="who"><span></span><button class="link" id="logout">ចាកចេញ</button></div>
+  </div>
+  <div id="work">
+    <div id="empty">ជ្រើស Group នៅខាងឆ្វេង ឬបិទភ្ជាប់ Link ដើម្បីមើលវីដេអូ</div>
+    <header id="head" hidden>
+      <h2></h2><p></p>
+      <div id="tools">
+        <label><input type="checkbox" id="every"> ជ្រើសទាំងអស់</label>
+        <button class="outline" id="get-some">ដោនឡូតដែលបានជ្រើស</button>
+        <button class="primary" id="get-all">ដោនឡូតទាំងអស់</button>
+      </div>
+    </header>
+    <ul id="list" hidden></ul>
+    <footer id="foot">
+      <div class="row" id="job-row" hidden>
+        <span id="job" role="status"></span>
+        <button class="outline" id="again">សាកវីដេអូដែលនៅសល់ម្តងទៀត</button>
+        <button class="outline" id="stop">បញ្ឈប់</button>
+      </div>
+      <div class="row">
+        <span>រក្សាទុកក្នុង</span>
+        <b id="out"></b>
+        <form id="folder" hidden><input type="text" aria-label="Path របស់ Folder"><button class="primary">រក្សាទុក</button></form>
+        <button class="link" id="change">ប្តូរ</button>
+        <button class="link" id="reveal">បើក Folder</button>
+      </div>
+      <p class="error" id="foot-error" role="alert"></p>
+    </footer>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = (q, root = document) => root.querySelector(q);
+const $$ = (q, root = document) => [...root.querySelectorAll(q)];
+const token = location.hash.slice(1);
+let state = {step: "", items: []}, chats = [], chat = null, videos = [], rows = new Map();
+let opening = 0, speed = {time: 0, bytes: 0, value: 0};
+
+async function api(action, data = {}) {
+  let result;
+  try {
+    const reply = await fetch("/api/" + action, {method: "POST", headers: {"X-Token": token}, body: JSON.stringify(data)});
+    result = await reply.json();
+    if (!reply.ok) result = {error: "Link នេះចាស់ហើយ។ បើក App ម្តងទៀតពី start.command"};
+  } catch {
+    result = {error: "App បានបិទ។ បើក start.command ម្តងទៀត"};
+  }
+  if (result.state) { state = result.state; render(); }
+  return result;
+}
+
+function size(n) {
+  for (const unit of ["B", "KB", "MB", "GB"]) {
+    if (n < 1024) return n.toFixed(unit === "B" ? 0 : 1) + " " + unit;
+    n /= 1024;
+  }
+  return n.toFixed(1) + " TB";
+}
+
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+// ----- login -----
+
+let shownStep = "";
+function renderStep() {
+  const ready = state.step === "ready";
+  $("#login").hidden = ready;
+  $("#main").hidden = !ready;
+  if (state.step === shownStep) return;
+  shownStep = state.step;
+  if (ready) { loadChats(); return; }
+  chat = null; videos = []; chats = []; showVideos();
+  $$("#login form").forEach(form => {
+    form.hidden = form.dataset.step !== state.step;
+    if (!form.hidden) { form.reset(); $(".error", form).textContent = ""; $("input", form)?.focus(); }
+  });
+  $(".phone").textContent = state.phone;
+  const order = ["credentials", "phone", "code"];
+  const now = order.indexOf(state.step === "password" ? "code" : state.step);
+  $$("#login li").forEach((li, i) => { li.className = i === now ? "now" : i < now ? "past" : ""; });
+}
+
+$$("#login form").forEach(form => {
+  const step = form.dataset.step, act = async (action, data) => {
+    const buttons = $$("button", form);
+    buttons.forEach(b => b.disabled = true);
+    $(".error", form).textContent = "";
+    const result = await api(action, data);
+    buttons.forEach(b => b.disabled = false);
+    // The step may have moved back, so report on the form now showing.
+    if (result.error) $(".error", $("#login form:not([hidden])") || form).textContent = result.error;
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    act(step === "offline" ? "retry" : step, Object.fromEntries(new FormData(form)));
+  };
+  $$("[data-do]", form).forEach(b => b.onclick = () => act(b.dataset.do));
+});
+
+// ----- groups -----
+
+async function loadChats() {
+  $("#groups").replaceChildren(el("p", {textContent: "កំពុងផ្ទុក Group..."}));
+  const result = await api("chats");
+  if (result.error) { $("#find .error").textContent = result.error; }
+  chats = result.chats || [];
+  renderChats();
+}
+
+const isLink = text => /[/@]/.test(text);
+function renderChats() {
+  const query = $("#query").value.trim().toLowerCase();
+  const shown = chats.filter(c => !query || isLink(query) || c.title.toLowerCase().includes(query) || String(c.id).includes(query));
+  $("#groups").replaceChildren(...shown.map(c => {
+    const button = el("button", {textContent: c.title, onclick: () => openChat({id: c.id}, c.title)});
+    button.setAttribute("aria-current", chat?.id === c.id);
+    if (c.protected) button.append(el("small", {textContent: "Admin បិទការ Save content"}));
+    return button;
+  }));
+  if (!shown.length) $("#groups").append(el("p", {textContent: chats.length ? "គ្មាន Group ឈ្មោះនេះទេ" : "គណនីនេះមិនទាន់មាន Group ទេ"}));
+}
+$("#query").oninput = renderChats;
+$("#find").onsubmit = event => { event.preventDefault(); openChat({text: $("#query").value}, "Group"); };
+
+async function openChat(data, title) {
+  const mine = ++opening;
+  $("#find .error").textContent = "";
+  chat = null; videos = [];
+  showVideos("កំពុងស្វែងរកវីដេអូក្នុង " + title + "...");
+  const timer = setInterval(async () => {
+    await api("state");
+    if (mine === opening && !chat && state.found) $("#empty").textContent = `រកឃើញ ${state.found} វីដេអូ កំពុងស្វែងរកបន្ត...`;
+  }, 700);
+  const result = await api("open", data);
+  clearInterval(timer);
+  if (mine !== opening) return;
+  if (result.error) { showVideos(result.error); return; }
+  chat = result.chat; videos = result.videos;
+  if (!chats.some(c => c.id === chat.id)) chats.unshift(chat);
+  renderChats();
+  showVideos("Group នេះគ្មានវីដេអូទេ");
+  const row = rows.get(result.focus);
+  if (row) { row.box.checked = true; row.li.classList.add("focus"); row.li.scrollIntoView({block: "center"}); countPicked(); }
+  else if (result.focus) $("#find .error").textContent = "Link នេះមិនមែនជាវីដេអូទេ។ នេះជាវីដេអូទាំងអស់ក្នុង Group";
+}
+
+// ----- videos -----
+
+function showVideos(message) {
+  const any = videos.length > 0;
+  $("#head").hidden = $("#list").hidden = !any;
+  $("#empty").hidden = any;
+  $("#empty").textContent = message || "ជ្រើស Group នៅខាងឆ្វេង ឬបិទភ្ជាប់ Link ដើម្បីមើលវីដេអូ";
+  rows = new Map();
+  if (any) {
+    $("#head h2").textContent = chat.title;
+    $("#head p").textContent = `${videos.length} វីដេអូ ទំហំសរុប ${size(videos.reduce((sum, v) => sum + v.size, 0))}`;
+  }
+  $("#list").replaceChildren(...videos.map(video => {
+    const box = el("input", {type: "checkbox", onchange: countPicked});
+    box.setAttribute("aria-label", video.title);
+    const status = el("div", {className: "status"});
+    const li = el("li", {}, box,
+      el("div", {}, el("span", {className: "name", textContent: video.title, title: video.title}),
+        el("div", {className: "meta"}, el("span", {textContent: video.date}), el("span", {textContent: video.length}), el("span", {textContent: size(video.size)}))),
+      status);
+    rows.set(video.id, {li, box, status, video, shown: null});
+    return li;
+  }));
+  $("#every").checked = false;
+  countPicked();
+  renderJob();
+}
+
+const picked = () => videos.filter(v => rows.get(v.id).box.checked).map(v => v.id);
+function countPicked() {
+  const count = picked().length;
+  $("#get-some").disabled = !count;
+  $("#get-some").textContent = count ? `ដោនឡូតដែលបានជ្រើស (${count})` : "ដោនឡូតដែលបានជ្រើស";
+  $("#every").checked = count > 0 && count === videos.length;
+}
+$("#every").onchange = event => { rows.forEach(r => r.box.checked = event.target.checked); countPicked(); };
+
+async function download(chatId, ids) {
+  $("#foot-error").textContent = "";
+  const result = await api("download", {chat: chatId, ids});
+  if (result.error) $("#foot-error").textContent = result.error;
+}
+// Oldest first, so a course downloads in lesson order.
+$("#get-some").onclick = async () => {
+  await download(chat.id, picked().reverse());
+  rows.forEach(r => r.box.checked = false); countPicked();
+};
+$("#get-all").onclick = () => download(chat.id, videos.map(v => v.id).reverse());
+
+const words = {queued: "រង់ចាំ", done: "បានរក្សាទុក", skipped: "មានរួចហើយ", failed: "បរាជ័យ"};
+function renderRow(row, item) {
+  const status = item ? item.status : row.video.saved ? "skipped" : "";
+  const percent = item?.status === "active" ? Math.floor(item.done * 100 / Math.max(item.size, 1)) : 0;
+  const key = status + percent + (item?.error || "");
+  if (row.shown === key) return;
+  row.shown = key;
+  row.li.classList.toggle("active", status === "active");
+  row.li.style.setProperty("--fill", percent + "%");
+  $(".error", row.li)?.remove();
+  if (status === "failed") $(".meta", row.li).append(el("span", {className: "error", textContent: item.error}));
+  if (status === "active") row.status.replaceChildren(el("b", {textContent: percent + "%"}));
+  else if (words[status] && status !== "failed") row.status.replaceChildren(words[status]);
+  else {
+    const button = el("button", {className: "outline", textContent: status === "failed" ? "សាកម្តងទៀត" : status === "stopped" ? "បន្ត" : "ដោនឡូត",
+      onclick: () => download(chat.id, [row.video.id])});
+    button.setAttribute("aria-label", `${button.textContent} ${row.video.title}`);
+    row.status.replaceChildren(button);
+  }
+}
+
+const unfinished = () => state.items.filter(i => i.status === "failed" || i.status === "stopped");
+function renderJob() {
+  const items = state.items, mine = new Map(items.filter(i => i.chat === chat?.id).map(i => [i.id, i]));
+  rows.forEach((row, id) => renderRow(row, mine.get(id)));
+
+  $("#job-row").hidden = !items.length;
+  const count = (...names) => items.filter(i => names.includes(i.status)).length;
+  const bytes = items.reduce((sum, i) => sum + (i.status === "skipped" ? 0 : i.done), 0), now = performance.now();
+  if (now - speed.time > 1500) {
+    speed = {time: now, bytes, value: Math.max(0, (bytes - speed.bytes) * 1000 / (now - speed.time))};
+  }
+  const saved = count("done", "skipped"), failed = count("failed");
+  let text = `រក្សាទុកបាន ${saved} ក្នុងចំណោម ${items.length} វីដេអូ`;
+  if (failed) text += `, បរាជ័យ ${failed}`;
+  if (state.running) text += `, ${size(speed.value)}/s`;
+  if ($("#job").textContent !== text) $("#job").textContent = text;
+  $("#stop").hidden = !state.running;
+  $("#again").hidden = state.running || !unfinished().length;
+}
+$("#stop").onclick = () => api("stop");
+$("#again").onclick = async () => {
+  const groups = new Map();
+  for (const i of unfinished()) groups.set(i.chat, [...(groups.get(i.chat) || []), i.id]);
+  for (const [id, ids] of groups) await download(id, ids);
+};
+
+// ----- footer -----
+
+$("#change").onclick = () => {
+  const form = $("#folder"), open = form.hidden;
+  form.hidden = !open; $("#out").hidden = open;
+  $("#change").textContent = open ? "បោះបង់" : "ប្តូរ";
+  $("#foot-error").textContent = "";
+  if (open) { $("input", form).value = state.out; $("input", form).select(); }
+};
+$("#folder").onsubmit = async event => {
+  event.preventDefault();
+  const result = await api("folder", {path: $("#folder input").value});
+  if (result.error) $("#foot-error").textContent = result.error; else $("#change").click();
+};
+$("#reveal").onclick = async () => { $("#foot-error").textContent = (await api("reveal")).error || ""; };
+$("#logout").onclick = async () => {
+  if (!confirm("ចាកចេញពីគណនី Telegram ក្នុង App នេះ?")) return;
+  const result = await api("logout");
+  if (result.error) $("#find .error").textContent = result.error;
+};
+
+function render() {
+  renderStep();
+  $("#who span").textContent = state.me;
+  $("#out").textContent = state.out;
+  renderJob();
+}
+
+async function poll() {
+  const result = await api("state");
+  if (result.error) {
+    if (!state.step) { $("#login").hidden = false; $("#login main").replaceChildren(el("h2", {textContent: result.error})); return; }
+    $("#foot-error").textContent = result.error;
+  }
+  setTimeout(poll, state.running ? 600 : 2500);
+}
+poll();
+</script>
+</body>
+</html>
