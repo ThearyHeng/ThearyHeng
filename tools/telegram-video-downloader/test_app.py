@@ -147,6 +147,7 @@ def test_download_one_then_all(monkeypatch, home):
         folder = home / "out" / "My Group"
         assert [p.name for p in folder.iterdir()] == ["000002 lesson 2.mp4"]
         await app.handle("download", {"chat": chat, "ids": [1, 2, 3]})
+        assert app.items[chat, 2]["status"] == "skipped"  # at once, so Stop cannot lose it
         await app.worker
         assert {i["id"]: i["status"] for i in app.state()["items"]} == {1: "done", 2: "skipped", 3: "done"}
         assert len(list(folder.iterdir())) == 3
